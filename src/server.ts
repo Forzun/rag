@@ -5,8 +5,8 @@ import cors from "cors";
 import { toNodeHandler, fromNodeHeaders } from "better-auth/node";
 import { auth } from './utils/auth';
 import { summarizeText } from './llm/header';
-import { hashPassword } from './utils/hash-password';
 import { prisma } from './prisma';
+import { checkAndIncrementUsage } from './usage/checkUsage';
 
 const app = express();
 
@@ -15,8 +15,8 @@ app.use("/api/auth", toNodeHandler(auth));
 
 app.use(
     cors({
-      origin: "http://localhost:3000", // Replace with your frontend's origin
-      credentials: true, // Allow credentials (cookies, authorization headers, etc.)
+      origin: "http://localhost:3000",
+      credentials: true,
     })
   );
   
@@ -184,5 +184,40 @@ app.post('/api/llm/summarize', async (req: Request , res: Response) => {
         })
     }
 })
+
+app.post("/chat", async(req: Request, res: Response) => {
+    try{
+        const session = await auth.api.getSession({ 
+            headers: fromNodeHeaders(req.headers)
+        });
+        console.log("Server headers...", session);
+
+        const userId = session?.user?.id; 
+        const guestId = userId ? undefined : req.guestId;
+        
+        const usage = await checkAndIncrementUsage({userId , guestId}); 
+        
+        if (!usage.allowed) {
+            return res.status(403).json({
+              error: "LIMIT_EXCEEDED",
+              message: "Free limit exceeded. Login to use more credits.",
+            });
+          }
+
+          const { prompt } = req.body; 
+          const result = await summarizeText(prompt);
+
+          return res.json({
+             result: result, 
+             remaining: usage.remaning
+          })
+    } catch (error){
+        console.error(error);
+        res.status(500).json({
+            error: "Server error"
+        })
+    }
+})
+
 
 app.listen(3005);

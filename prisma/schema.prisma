@@ -57,3 +57,17 @@ model Verification {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @default(now())
 }
+
+model Usage { 
+  id          String    @id @default(cuid())
+  userId      String? 
+  gustId      String? 
+  count       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([userId ,  gustId])
+}
+
+
+
